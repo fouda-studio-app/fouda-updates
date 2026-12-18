@@ -1,11 +1,11 @@
 {
   "v": 1,
   "channel": "stable",
-  "latest": "1.3.52",
-  "buildId": "6b0263473cfb33c4a16bb5c1fda0bc6c2d1b3612fa4cb90c6a4c3bc03c0dcc71",
-  "manifest": "manifests/1.3.52.json",
+  "latest": "1.3.53",
+  "buildId": "2b600a07fcca9d206167085f0af9b47c1cb4d6d4e7a91cf760afbfa6581ff95f",
+  "manifest": "manifests/1.3.53.json",
   "fileCount": 10966,
-  "totalBytes": 1051493541,
-  "publishedAt": 1797595186939,
-  "notes": "إصلاح توقف الصوت وتجمّد الفيديو بعد فصل الصوت عن الفيديو · تحسين أداء رسم الموجة على التايم لاين"
+  "totalBytes": 1051501623,
+  "publishedAt": 1797636685848,
+  "notes": "إصلاح القص: المقص بيقص المقطع المحدد بدل المسار الأخير · إصلاح نقاط التحكم بالصوت (السحب واللون) · الكليك على أرضية المسار مش بيحرك المؤشر"
 }
