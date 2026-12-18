@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "channel": "stable",
+  "latest": "1.3.52",
+  "buildId": "6b0263473cfb33c4a16bb5c1fda0bc6c2d1b3612fa4cb90c6a4c3bc03c0dcc71",
+  "manifest": "manifests/1.3.52.json",
+  "fileCount": 10966,
+  "totalBytes": 1051493541,
+  "publishedAt": 1797595186939,
+  "notes": "إصلاح توقف الصوت وتجمّد الفيديو بعد فصل الصوت عن الفيديو · تحسين أداء رسم الموجة على التايم لاين"
+}
