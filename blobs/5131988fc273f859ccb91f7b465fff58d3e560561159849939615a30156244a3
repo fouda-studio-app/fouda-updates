@@ -1,0 +1,118 @@
+import argparse
+import json
+import os
+import sys
+import traceback
+def emit(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--in", dest="inp", required=True)
+    ap.add_argument("--out", default="")
+    ap.add_argument("--vocals-out", default="")
+    ap.add_argument("--outdir", default="")
+    ap.add_argument("--stems", default="")
+    ap.add_argument("--device", default="cpu")
+    ap.add_argument("--segment", type=int, default=7)
+    ap.add_argument("--model", default="htdemucs")
+    args = ap.parse_args()
+    if not args.out and not args.vocals_out and not args.outdir:
+        emit({"ok": False, "error": "no_dest", "hint": "--out أو --outdir مطلوب"})
+        return 2
+    wanted = [s.strip() for s in args.stems.split(",") if s.strip()]
+    try:
+        import torch
+        from demucs.api import Separator, save_audio
+    except Exception as e:
+        emit({"ok": False, "error": "runtime_missing", "hint": str(e)})
+        return 3
+    def progress(d):
+        try:
+            off = float(d.get("segment_offset", 0) or 0)
+            total = float(d.get("audio_length", 1) or 1)
+            p = 0.0 if total <= 0 else max(0.0, min(0.999, off / total))
+            sys.stdout.write("PROGRESS %.4f\n" % p)
+            sys.stdout.flush()
+        except Exception:
+            pass
+    used_model = args.model
+    try:
+        sep = Separator(
+            model=args.model,
+            device=args.device,
+            shifts=0,
+            overlap=0.25,
+            split=True,
+            segment=max(4, args.segment),
+            progress=False,
+            callback=progress,
+        )
+    except Exception as first_err:
+        if args.model == "htdemucs":
+            emit({"ok": False, "error": "model_failed", "hint": str(first_err)})
+            return 6
+        try:
+            sys.stderr.write("MODEL_FALLBACK %s\n" % first_err)
+            used_model = "htdemucs"
+            sep = Separator(model="htdemucs", device=args.device, shifts=0,
+                            overlap=0.25, split=True, segment=max(4, args.segment),
+                            progress=False, callback=progress)
+        except Exception as e2:
+            emit({"ok": False, "error": "model_failed", "hint": str(e2)})
+            return 6
+    try:
+        _origin, stems = sep.separate_audio_file(args.inp)
+        if not stems:
+            emit({"ok": False, "error": "no_stems", "hint": "الموديل مرجّعش مسارات"})
+            return 4
+        out = {"ok": True, "samplerate": sep.samplerate, "model": used_model,
+               "available": sorted(list(stems.keys())), "stems": {}}
+        if args.outdir and wanted:
+            os.makedirs(args.outdir, exist_ok=True)
+            for name in wanted:
+                wav = stems.get(name)
+                if wav is None:
+                    continue
+                dst = os.path.join(args.outdir, name + ".wav")
+                save_audio(wav, dst, samplerate=sep.samplerate)
+                out["stems"][name] = dst
+            if not out["stems"]:
+                emit({"ok": False, "error": "stems_missing",
+                      "hint": "الموديل %s مرجّعش المسارات المطلوبة: %s (المتاح: %s)"
+                              % (used_model, ",".join(wanted), ",".join(out["available"]))})
+                return 7
+        if args.out or args.vocals_out:
+            if "no_vocals" in stems:
+                background = stems["no_vocals"]
+            else:
+                background = None
+                for name, wav in stems.items():
+                    if name == "vocals":
+                        continue
+                    background = wav if background is None else background + wav
+            if args.out and background is not None:
+                save_audio(background, args.out, samplerate=sep.samplerate)
+                out["no_vocals"] = args.out
+                out["stems"]["no_vocals"] = args.out
+            if args.vocals_out and "vocals" in stems:
+                save_audio(stems["vocals"], args.vocals_out, samplerate=sep.samplerate)
+                out["vocals"] = args.vocals_out
+                out["stems"]["vocals"] = args.vocals_out
+        if not out["stems"]:
+            emit({"ok": False, "error": "no_stems", "hint": "مفيش ملفات ناتجة"})
+            return 4
+        sys.stdout.write("PROGRESS 1.0\n")
+        sys.stdout.flush()
+        emit(out)
+        return 0
+    except Exception as e:
+        emit({
+            "ok": False,
+            "error": type(e).__name__,
+            "hint": str(e),
+            "trace": traceback.format_exc()[-1200:],
+        })
+        return 5
+if __name__ == "__main__":
+    sys.exit(main())

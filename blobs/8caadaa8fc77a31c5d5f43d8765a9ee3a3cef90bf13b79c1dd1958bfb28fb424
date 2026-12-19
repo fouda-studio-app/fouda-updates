@@ -1,0 +1,173 @@
+import argparse
+import json
+import os
+import sys
+import wave
+def pin_home(model_dir: str):
+    if not model_dir:
+        return
+    os.makedirs(model_dir, exist_ok=True)
+    for k in ("HF_HOME", "TORCH_HOME", "XDG_CACHE_HOME", "BARK_CACHE_DIR"):
+        os.environ.setdefault(k, model_dir)
+def emit(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+def die(msg, hint=""):
+    emit({"ok": False, "error": str(msg), "hint": hint})
+    sys.exit(3)
+def log(msg):
+    sys.stderr.write("[fouda-tts] %s\n" % msg)
+    sys.stderr.flush()
+def read_text(p):
+    with open(p, "r", encoding="utf-8") as f:
+        return f.read().strip()
+def write_wav(path, samples, sample_rate):
+    try:
+        import numpy as np
+        arr = np.asarray(samples, dtype=np.float32).reshape(-1)
+        arr = np.clip(arr, -1.0, 1.0)
+        data = (arr * 32767.0).astype("<i2").tobytes()
+    except Exception:
+        buf = bytearray()
+        for v in samples:
+            v = max(-1.0, min(1.0, float(v)))
+            i = int(v * 32767.0)
+            buf += int(i).to_bytes(2, "little", signed=True)
+        data = bytes(buf)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(int(sample_rate))
+        w.writeframes(data)
+def find_local_xtts(model_dir):
+    if not model_dir or not os.path.isdir(model_dir):
+        return None
+    for root, _dirs, files in os.walk(model_dir):
+        names = [f.lower() for f in files]
+        if "config.json" in names and any(n.endswith(".pth") for n in names):
+            return root
+    return None
+def run_xtts(text, out, ref, model_dir, language, device):
+    try:
+        import torch
+        from TTS.api import TTS
+    except Exception as e:
+        die(
+            "مكتبة Coqui TTS مش متثبتة (%s)" % e,
+            "pip install TTS torch  —  وبعدها شغّل البرنامج تاني",
+        )
+    if not ref or not os.path.isfile(ref):
+        die(
+            "XTTS محتاج مقطع مرجعي (6 ثواني على الأقل) عشان يستنسخ الصوت",
+            "سجّل صوت من المايك في نافذة فوده كلون أو اختار ملف WAV",
+        )
+    import torch
+    dev = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    local = find_local_xtts(model_dir)
+    if local:
+        log("XTTS محلي: %s" % local)
+        cfg = os.path.join(local, "config.json")
+        pth = None
+        for f in os.listdir(local):
+            if f.lower().endswith(".pth"):
+                pth = os.path.join(local, f)
+                break
+        tts = TTS(model_path=pth, config_path=cfg, progress_bar=False)
+    else:
+        log("XTTS من الكاش (أول تشغيل بينزّل ≈1.9 ج.ب)")
+        tts = TTS("tts_models/multilingual/multi-dataset/xtts_v2", progress_bar=False)
+    try:
+        tts.to(dev)
+    except Exception:
+        pass
+    log("بيولّد على %s…" % dev)
+    tts.tts_to_file(
+        text=text,
+        speaker_wav=ref,
+        language=(language or "ar"),
+        file_path=out,
+    )
+    return "xtts"
+def run_bark(text, out, ref, language, device):
+    try:
+        os.environ.setdefault("SUNO_USE_SMALL_MODELS", "0")
+        from bark import SAMPLE_RATE, generate_audio, preload_models
+    except Exception as e:
+        die(
+            "مكتبة Bark مش متثبتة (%s)" % e,
+            "pip install git+https://github.com/suno-ai/bark.git",
+        )
+    try:
+        import numpy
+    except Exception:
+        die("Bark محتاج numpy", "pip install numpy")
+    preload_models()
+    preset = (ref or "").strip()
+    if preset and not preset.startswith("v2/"):
+        preset = "v2/ar_speaker_0"
+    log("Bark preset=%s" % (preset or "افتراضي"))
+    chunks = [c.strip() for c in text.replace("\n", " ").split(".") if c.strip()]
+    pieces = []
+    for c in (chunks or [text]):
+        pieces.append(generate_audio(c + ".", history_prompt=(preset or None)))
+    try:
+        import numpy as np
+        audio = np.concatenate(pieces) if len(pieces) > 1 else pieces[0]
+    except Exception:
+        audio = pieces[0]
+    write_wav(out, audio, SAMPLE_RATE)
+    return "bark"
+def main():
+    ap = argparse.ArgumentParser(description="Fouda Studio neural TTS bridge")
+    ap.add_argument("--engine", default="xtts", choices=["xtts", "coqui", "bark"])
+    ap.add_argument("--text-file", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--ref", default="")
+    ap.add_argument("--model-dir", default="")
+    ap.add_argument("--language", default="ar")
+    ap.add_argument("--device", default="")
+    ap.add_argument("--check", action="store_true", help="اطبع حالة المكتبات واخرج")
+    a = ap.parse_args()
+    if a.check:
+        def has(m):
+            import importlib.util
+            return importlib.util.find_spec(m) is not None
+        emit({
+            "ok": True,
+            "python": sys.version.split()[0],
+            "tts": has("TTS"),
+            "torch": has("torch"),
+            "bark": has("bark"),
+            "numpy": has("numpy"),
+            "local_xtts": find_local_xtts(a.model_dir) or "",
+        })
+        return
+    pin_home(a.model_dir)
+    if not os.path.isfile(a.text_file):
+        die("ملف النص مش موجود: %s" % a.text_file)
+    text = read_text(a.text_file)
+    if not text:
+        die("النص فاضي")
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)) or ".", exist_ok=True)
+    eng = a.engine.lower()
+    try:
+        if eng in ("xtts", "coqui"):
+            used = run_xtts(text, a.out, a.ref, a.model_dir, a.language, a.device)
+        else:
+            used = run_bark(text, a.out, a.ref, a.language, a.device)
+    except SystemExit:
+        raise
+    except Exception as e:
+        die("%s: %s" % (type(e).__name__, e))
+    if not os.path.isfile(a.out) or os.path.getsize(a.out) < 2000:
+        die("المحرك ما أنتجش ملف صوت صالح (الملف فاضي)")
+    sr = 24000
+    try:
+        with wave.open(a.out, "rb") as w:
+            sr = w.getframerate()
+    except Exception:
+        pass
+    emit({"ok": True, "path": a.out, "engine": used, "sample_rate": sr,
+          "bytes": os.path.getsize(a.out)})
+if __name__ == "__main__":
+    main()
