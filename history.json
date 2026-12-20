@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.3.56",
+    "channel": "stable",
+    "buildId": "4ed01a526b1bf21e4c47fd04a3d2eb32d2ca5155d8ff73a54fdbe668ffeba839",
+    "publishedAt": 1797793163428,
+    "fileCount": 10994,
+    "totalBytes": 1052781195,
+    "notes": "فوده سكرين 1.3.56: أداة تسجيل الشاشة والبث المباشر الجديدة (رسم، زوم، كاميرا عائمة، مخفي أيقونات، CPU/GPU)"
+  },
+  {
     "version": "1.3.55",
     "channel": "stable",
     "buildId": "b20b9bdb692c0f543c8644076601b459296d766106533a5b56b42de7569d740d",
