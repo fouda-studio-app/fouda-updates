@@ -1,11 +1,11 @@
 {
   "v": 1,
   "channel": "stable",
-  "latest": "1.3.58",
-  "buildId": "832c9a2ed092c0f31d002a2654f16b612bcc6a655576b109cb2a0d895edd65c9",
-  "manifest": "manifests/1.3.58.json",
+  "latest": "1.3.59",
+  "buildId": "d03823bcb02b07dd487b8ceb5d0859098f75fc0d7abb552044b8dd6716bbb24e",
+  "manifest": "manifests/1.3.59.json",
   "fileCount": 10994,
-  "totalBytes": 1052785960,
-  "publishedAt": 1797827382431,
-  "notes": "تحديث 1.3.58: شريط تقدّم ثابت + أحدث إصدار دايمًا من كل المصادر + تحديث مصادر التحديث قبل الفحص"
+  "totalBytes": 1052789226,
+  "publishedAt": 1797868378729,
+  "notes": "تحديث 1.3.59: اختيار إظهار نافذة فوده سكرين والشريط الجانبي داخل التسجيل (لشرح الأداة للعملاء) — تحديث تلقائي"
 }
